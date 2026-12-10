@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEON GENESIS // Bytecode Civilization & MAGI Cockpit</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2305070b'/%3E%3Cpolygon points='16,3 29,26 3,26' fill='none' stroke='%23ff881a' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='18' r='4' fill='%2300e5ff'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Rajdhani:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- TOP NERV COMMAND BAR -->
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-tag">MAGI-01</span>
+          <span class="brand-title">NEON GENESIS</span>
+          <span class="brand-sub">BYTECODE BIOSPHERE VM</span>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi"><span class="kpi-label">TICK</span><span class="kpi-val" id="kpi-tick">0</span></div>
+          <div class="kpi"><span class="kpi-label">POP</span><span class="kpi-val accent-green" id="kpi-pop">0</span></div>
+          <div class="kpi"><span class="kpi-label">SPECIES</span><span class="kpi-val accent-cyan" id="kpi-species">0</span></div>
+          <div class="kpi"><span class="kpi-label">MAX GEN</span><span class="kpi-val accent-amber" id="kpi-gen">1</span></div>
+          <div class="kpi"><span class="kpi-label">H' DIV</span><span class="kpi-val" id="kpi-div">0.00</span></div>
+          <div class="kpi"><span class="kpi-label">SPLICES</span><span class="kpi-val accent-violet" id="kpi-splices">0</span></div>
+          <div class="kpi"><span class="kpi-label">FPS</span><span class="kpi-val" id="kpi-fps">60</span></div>
+        </div>
+
+        <div id="event-banner" class="event-banner hidden">
+          <span class="pulse-dot"></span>
+          <span id="event-banner-text">NOMINAL</span>
+        </div>
+
+        <div class="controls">
+          <button id="btn-play" class="btn btn-amber" title="Pause / Resume (Space)">PAUSE</button>
+          <button id="btn-speed" class="btn" title="Cycle simulation speed">1X</button>
+          <button id="btn-fit" class="btn" title="Reset camera view">FIT</button>
+          <button id="btn-audio" class="btn" title="Toggle procedural Web Audio synth">AUDIO OFF</button>
+          <button id="btn-reset" class="btn btn-danger" title="Reset universe with fresh seed">RESET</button>
+        </div>
+      </header>
+
+      <!-- MAIN WORKSPACE -->
+      <div class="workspace">
+        <!-- LEFT RAIL: TELEMETRY & SPECIES -->
+        <aside class="panel left-panel">
+          <div class="panel-header">
+            <span>BIOSPHERE TELEMETRY</span>
+            <span class="badge" id="renderer-badge">WEBGL2</span>
+          </div>
+          <div class="sparkline-wrap">
+            <canvas id="sparkline-canvas" width="248" height="78"></canvas>
+            <div class="sparkline-legend">
+              <span><i class="dot dot-green"></i>POP</span>
+              <span><i class="dot dot-cyan"></i>DIVERSITY</span>
+              <span><i class="dot dot-red"></i>KILLS</span>
+            </div>
+          </div>
+
+          <div class="panel-header">
+            <span>DOMINANT CLADES</span>
+            <span class="muted">CLICK TO LOCK</span>
+          </div>
+          <div id="species-list" class="species-list"></div>
+
+          <div class="panel-header">
+            <span>SUBSTRATE FIELDS</span>
+          </div>
+          <div class="legend-grid">
+            <div class="legend-item"><i class="dot dot-green"></i>LCL Nutrients</div>
+            <div class="legend-item"><i class="dot dot-cyan"></i>Pheromones</div>
+            <div class="legend-item"><i class="dot dot-red"></i>Bio-Toxins</div>
+            <div class="legend-item"><i class="dot dot-violet"></i>Gene Splicers</div>
+          </div>
+        </aside>
+
+        <!-- CENTER WEBGL2 VIEWPORT -->
+        <main class="viewport-wrap">
+          <canvas id="world-canvas"></canvas>
+          <div class="viewport-overlay-tl">
+            <span id="mode-indicator" class="mode-pill">SELECT MODE · DRAG PAN · SCROLL ZOOM</span>
+          </div>
+        </main>
+
+        <!-- RIGHT RAIL: CPU INSPECTOR & CODE INJECTOR -->
+        <aside class="panel right-panel">
+          <div class="tab-bar">
+            <button id="tab-inspector" class="tab active">CPU INSPECTOR</button>
+            <button id="tab-injector" class="tab">CODE INJECTOR</button>
+          </div>
+
+          <!-- TAB 1: LIVE CPU INSPECTOR -->
+          <div id="pane-inspector" class="tab-pane active">
+            <div id="inspector-empty" class="empty-state">
+              <div class="empty-title">NO TARGET LOCKED</div>
+              <p>Click any living organism in the biosphere—or pick a clade on the left—to inspect its live 16-register CPU & disassembled bytecode.</p>
+              <button id="btn-lock-top" class="btn btn-amber">LOCK APEX ORGANISM</button>
+            </div>
+
+            <div id="inspector-body" class="inspector-body hidden">
+              <div class="org-header">
+                <div>
+                  <div class="org-id-row">
+                    <span id="insp-id" class="org-id">#0000</span>
+                    <span id="insp-arch" class="arch-badge">GRAZER</span>
+                  </div>
+                  <div id="insp-hash" class="muted">CLADE 0x00000000</div>
+                </div>
+                <div class="org-actions">
+                  <button id="btn-follow" class="btn btn-xs">FOLLOW</button>
+                  <button id="btn-hijack" class="btn btn-xs btn-amber">EDIT DNA</button>
+                </div>
+              </div>
+
+              <div class="stat-grid">
+                <div class="stat-box"><span>ENERGY</span><strong id="insp-energy">0</strong></div>
+                <div class="stat-box"><span>GEN</span><strong id="insp-gen">1</strong></div>
+                <div class="stat-box"><span>AGE</span><strong id="insp-age">0</strong></div>
+                <div class="stat-box"><span>KILLS</span><strong id="insp-kills">0</strong></div>
+                <div class="stat-box"><span>FORKS</span><strong id="insp-offspring">0</strong></div>
+                <div class="stat-box"><span>SPLICES</span><strong id="insp-splices">0</strong></div>
+              </div>
+
+              <div class="casper-box">
+                <div id="insp-casper" class="casper-text">Analyzing bytecode...</div>
+                <div class="casper-actions">
+                  <button id="btn-gemini" class="btn btn-xs btn-cyan">GEMINI AI DISSECTION</button>
+                  <button id="btn-apikey" class="btn btn-xs" title="Set optional Gemini API key (BYOK)">API KEY</button>
+                </div>
+                <div id="apikey-row" class="apikey-row hidden">
+                  <input id="input-apikey" type="password" placeholder="Paste Gemini API key (stored locally)" />
+                  <button id="btn-save-apikey" class="btn btn-xs btn-amber">SAVE</button>
+                </div>
+              </div>
+
+              <div class="sub-header">REGISTERS (R0=E · R1=AGE · R2=HDG · R3=FLG)</div>
+              <div id="insp-regs" class="regs-grid"></div>
+
+              <div class="sub-header">LIVE BYTECODE (IP=<span id="insp-ip">00</span>)</div>
+              <div id="insp-asm" class="asm-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: LIVE BYTECODE INJECTOR -->
+          <div id="pane-injector" class="tab-pane">
+            <div class="injector-top">
+              <label class="muted" for="preset-select">TEMPLATE</label>
+              <select id="preset-select" class="select"></select>
+            </div>
+            <textarea id="asm-editor" class="asm-editor" spellcheck="false"></textarea>
+            <div id="asm-status" class="asm-status ok">ASSEMBLE OK · READY TO INJECT</div>
+            <div class="injector-actions">
+              <button id="btn-spawn-center" class="btn btn-amber">SPAWN 12 UNITS</button>
+              <button id="btn-drop-mode" class="btn">CLICK-TO-DROP: OFF</button>
+            </div>
+            <div class="isa-cheat">
+              <strong>ISA QUICKREF:</strong> <code>SENSE_FOOD Ra,Rb</code> · <code>SENSE_NEAR Ra,Rb</code> · <code>SENSE_KIN Ra,Rb</code> · <code>TURN Ra</code> · <code>MOVE n</code> · <code>EAT</code> · <code>ATTACK</code> · <code>FORK</code> · <code>SPLICE Ra</code> · <code>PHOTOSYNTH</code> · <code>SHARE</code> · <code>EMIT_PHER n</code> · <code>EMIT_TOX n</code> · <code>CMP_GTI R0,150</code> · <code>JZ/JNZ/JMP lbl</code>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- BOTTOM MAGI 3-NODE CONSENSUS DOCK -->
+      <footer class="magi-dock">
+        <div class="magi-nodes" id="magi-nodes">
+          <div class="magi-card" data-node="0">
+            <div class="magi-card-head"><span class="magi-name">MELCHIOR-1</span><span class="magi-vote approve">APPROVE</span></div>
+            <div class="magi-role">ECOLOGIST</div>
+            <div class="magi-reason">Biosphere initialization nominal.</div>
+          </div>
+          <div class="magi-card" data-node="1">
+            <div class="magi-card-head"><span class="magi-name">BALTHASAR-2</span><span class="magi-vote approve">APPROVE</span></div>
+            <div class="magi-role">ADVERSARIAL</div>
+            <div class="magi-reason">Monitoring for monoculture stagnation.</div>
+          </div>
+          <div class="magi-card" data-node="2">
+            <div class="magi-card-head"><span class="magi-name">CASPER-3</span><span class="magi-vote approve">APPROVE</span></div>
+            <div class="magi-role">CODE ANALYST</div>
+            <div class="magi-reason">Bytecode VM telemetry synced.</div>
+          </div>
+        </div>
+
+        <div class="magi-controls">
+          <div class="magi-controls-head">
+            <span>WORLD INTERVENTIONS (2/3 MAGI VOTE OR OVERRIDE)</span>
+            <button id="btn-auto-magi" class="btn btn-xs btn-amber">AUTO-MAGI: ON</button>
+          </div>
+          <div class="intervention-row">
+            <button class="btn btn-xs" data-intervention="SOLAR_FLARE">☀ SOLAR FLARE</button>
+            <button class="btn btn-xs" data-intervention="NUTRIENT_BLOOM">✦ LCL BLOOM</button>
+            <button class="btn btn-xs" data-intervention="MUTAGEN_WAVE">☢ MUTAGEN WAVE</button>
+            <button class="btn btn-xs btn-danger" data-intervention="APEX_DROP">▲ APEX DROP</button>
+            <button class="btn btn-xs" data-intervention="TOXIN_PURGE">◈ TOXIN PURGE</button>
+          </div>
+          <div id="magi-log" class="magi-log">MAGI CONSENSUS SYSTEM ONLINE · AWAITING NEXT EVALUATION CYCLE...</div>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
