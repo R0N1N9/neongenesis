@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "arena": "vite-node scripts/arena.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

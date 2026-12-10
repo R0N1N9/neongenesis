@@ -75,8 +75,58 @@ export interface TickEvents {
   shares: number;
 }
 
+export interface PhyloNode {
+  hash: number;
+  parentHash: number | null;
+  archetype: Archetype;
+  hue: number;
+  firstTick: number;
+  peakPop: number;
+  currentPop: number;
+  sampleId: number;
+}
+
+export interface WorldSnapshot {
+  tick: number;
+  rngState: number;
+  aliveCount: number;
+  totalBirths: number;
+  totalDeaths: number;
+  totalKills: number;
+  totalSplices: number;
+  maxGeneration: number;
+  mutationRate: number;
+  solarIntensity: number;
+  nutrientRegrow: number;
+  activeEventName: string;
+  activeEventTicks: number;
+  freeTop: number;
+  alive: Uint8Array;
+  x: Float32Array;
+  y: Float32Array;
+  heading: Float32Array;
+  energy: Float32Array;
+  age: Uint32Array;
+  generation: Uint32Array;
+  ip: Uint16Array;
+  speciesHash: Uint32Array;
+  hue: Float32Array;
+  archetypeCode: Uint8Array;
+  kills: Uint16Array;
+  offspring: Uint16Array;
+  splices: Uint16Array;
+  regs: Int32Array;
+  genomes: Uint32Array;
+  freeStack: Int32Array;
+  nutrients: Float32Array;
+  pheromones: Float32Array;
+  toxins: Float32Array;
+}
+
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
+const MAX_SNAPSHOTS = 30;
+const MAX_PHYLO_NODES = 120;
 
 export class World {
   // Deterministic PRNG state (Mulberry32)
@@ -141,6 +191,11 @@ export class World {
   public shannonDiversity = 0;
   public lastTickEvents: TickEvents = { births: 0, deaths: 0, kills: 0, splices: 0, shares: 0 };
 
+  // Phylogeny graph & deterministic time-travel snapshots
+  public readonly phylogeny = new Map<number, PhyloNode>();
+  public readonly snapshots: WorldSnapshot[] = [];
+  public enableSnapshots = true;
+
   private static readonly ARCHETYPES: Archetype[] = [
     'AUTOTROPH',
     'GRAZER',
@@ -182,6 +237,8 @@ export class World {
     this.activeEventName = '';
     this.activeEventTicks = 0;
     this.history.length = 0;
+    this.phylogeny.clear();
+    this.snapshots.length = 0;
 
     this.alive.fill(0);
     this.regs.fill(0);
@@ -214,6 +271,9 @@ export class World {
     this.rebuildSpatialHash();
     this.updateFieldRGBA();
     this.computeTelemetry(this.lastTickEvents);
+    if (this.enableSnapshots) {
+      this.captureSnapshot();
+    }
   }
 
   private seedNutrientLandscape(): void {
@@ -260,6 +320,7 @@ export class World {
     initialEnergy: number,
     gen = 1,
     mutate = false,
+    parentHash: number | null = null,
   ): number {
     if (this.freeTop <= 0) return -1;
     const id = this.freeStack[--this.freeTop];
@@ -292,19 +353,35 @@ export class World {
       this.mutateGenomeInPlace(gBase);
     }
 
-    this.refreshSpeciesMetadata(id);
+    this.refreshSpeciesMetadata(id, parentHash);
     this.aliveCount++;
     this.totalBirths++;
     return id;
   }
 
-  public refreshSpeciesMetadata(id: number): void {
+  public refreshSpeciesMetadata(id: number, parentHash: number | null = null): void {
+    const prevHash = this.speciesHash[id] || null;
     const gBase = id * GENOME_LEN;
     const hash = computeSpeciesHash(this.genomes, gBase);
     const arch = classifyGenome(this.genomes, gBase);
+    const h = speciesHue(hash, arch);
     this.speciesHash[id] = hash;
     this.archetypeCode[id] = World.ARCHETYPES.indexOf(arch);
-    this.hue[id] = speciesHue(hash, arch);
+    this.hue[id] = h;
+
+    if (!this.phylogeny.has(hash) && this.phylogeny.size < MAX_PHYLO_NODES) {
+      const origin = parentHash !== null && parentHash !== hash ? parentHash : prevHash !== hash ? prevHash : null;
+      this.phylogeny.set(hash, {
+        hash,
+        parentHash: origin,
+        archetype: arch,
+        hue: h,
+        firstTick: this.tick,
+        peakPop: 1,
+        currentPop: 1,
+        sampleId: id,
+      });
+    }
   }
 
   public getArchetype(id: number): Archetype {
@@ -664,7 +741,15 @@ export class World {
               const cx = this.x[id] + Math.cos(angle) * 6;
               const cy = this.y[id] + Math.sin(angle) * 6;
               const childGenome = this.genomes.subarray(gBase, gBase + GENOME_LEN);
-              const childId = this.spawnOrganism(cx, cy, childGenome, childEnergy, this.generation[id] + 1, true);
+              const childId = this.spawnOrganism(
+                cx,
+                cy,
+                childGenome,
+                childEnergy,
+                this.generation[id] + 1,
+                true,
+                this.speciesHash[id],
+              );
               if (childId !== -1) {
                 this.offspring[id]++;
                 events.births++;
@@ -762,6 +847,9 @@ export class World {
     if (this.tick % 10 === 0) {
       this.computeTelemetry(events);
     }
+    if (this.enableSnapshots && this.tick % 50 === 0) {
+      this.captureSnapshot();
+    }
 
     return events;
   }
@@ -855,6 +943,9 @@ export class World {
     let shannon = 0;
     const pop = Math.max(1, this.aliveCount);
     const list: SpeciesStat[] = [];
+    for (const node of this.phylogeny.values()) {
+      node.currentPop = 0;
+    }
     for (const [hash, s] of map.entries()) {
       const p = s.count / pop;
       shannon -= p * Math.log(p);
@@ -867,6 +958,12 @@ export class World {
         hue: s.hue,
         sampleId: s.sampleId,
       });
+      const node = this.phylogeny.get(hash);
+      if (node) {
+        node.currentPop = s.count;
+        node.sampleId = s.sampleId;
+        if (s.count > node.peakPop) node.peakPop = s.count;
+      }
     }
     list.sort((a, b) => b.count - a.count);
     this.topSpecies = list.slice(0, 10);
@@ -1011,5 +1108,98 @@ export class World {
     this.activeEventName = 'BIOSPHERE PURGE';
     this.activeEventTicks = 120;
     return 'All atmospheric toxin fields scrubbed to 0.0%.';
+  }
+
+  // --- Deterministic Time-Travel Snapshots ---
+
+  public captureSnapshot(): WorldSnapshot {
+    const snap: WorldSnapshot = {
+      tick: this.tick,
+      rngState: this.rngState,
+      aliveCount: this.aliveCount,
+      totalBirths: this.totalBirths,
+      totalDeaths: this.totalDeaths,
+      totalKills: this.totalKills,
+      totalSplices: this.totalSplices,
+      maxGeneration: this.maxGeneration,
+      mutationRate: this.mutationRate,
+      solarIntensity: this.solarIntensity,
+      nutrientRegrow: this.nutrientRegrow,
+      activeEventName: this.activeEventName,
+      activeEventTicks: this.activeEventTicks,
+      freeTop: this.freeTop,
+      alive: this.alive.slice(),
+      x: this.x.slice(),
+      y: this.y.slice(),
+      heading: this.heading.slice(),
+      energy: this.energy.slice(),
+      age: this.age.slice(),
+      generation: this.generation.slice(),
+      ip: this.ip.slice(),
+      speciesHash: this.speciesHash.slice(),
+      hue: this.hue.slice(),
+      archetypeCode: this.archetypeCode.slice(),
+      kills: this.kills.slice(),
+      offspring: this.offspring.slice(),
+      splices: this.splices.slice(),
+      regs: this.regs.slice(),
+      genomes: this.genomes.slice(),
+      freeStack: this.freeStack.slice(),
+      nutrients: this.nutrients.slice(),
+      pheromones: this.pheromones.slice(),
+      toxins: this.toxins.slice(),
+    };
+    this.snapshots.push(snap);
+    if (this.snapshots.length > MAX_SNAPSHOTS) {
+      this.snapshots.shift();
+    }
+    return snap;
+  }
+
+  public restoreSnapshot(index: number): boolean {
+    const snap = this.snapshots[index];
+    if (!snap) return false;
+    this.tick = snap.tick;
+    this.rngState = snap.rngState;
+    this.aliveCount = snap.aliveCount;
+    this.totalBirths = snap.totalBirths;
+    this.totalDeaths = snap.totalDeaths;
+    this.totalKills = snap.totalKills;
+    this.totalSplices = snap.totalSplices;
+    this.maxGeneration = snap.maxGeneration;
+    this.mutationRate = snap.mutationRate;
+    this.solarIntensity = snap.solarIntensity;
+    this.nutrientRegrow = snap.nutrientRegrow;
+    this.activeEventName = snap.activeEventName;
+    this.activeEventTicks = snap.activeEventTicks;
+    this.freeTop = snap.freeTop;
+
+    this.alive.set(snap.alive);
+    this.x.set(snap.x);
+    this.y.set(snap.y);
+    this.heading.set(snap.heading);
+    this.energy.set(snap.energy);
+    this.age.set(snap.age);
+    this.generation.set(snap.generation);
+    this.ip.set(snap.ip);
+    this.speciesHash.set(snap.speciesHash);
+    this.hue.set(snap.hue);
+    this.archetypeCode.set(snap.archetypeCode);
+    this.kills.set(snap.kills);
+    this.offspring.set(snap.offspring);
+    this.splices.set(snap.splices);
+    this.regs.set(snap.regs);
+    this.genomes.set(snap.genomes);
+    this.freeStack.set(snap.freeStack);
+    this.nutrients.set(snap.nutrients);
+    this.pheromones.set(snap.pheromones);
+    this.toxins.set(snap.toxins);
+
+    // Truncate future snapshots so branching creates a clean new timeline
+    this.snapshots.length = index + 1;
+    this.rebuildSpatialHash();
+    this.updateFieldRGBA();
+    this.computeTelemetry({ births: 0, deaths: 0, kills: 0, splices: 0, shares: 0 });
+    return true;
   }
 }

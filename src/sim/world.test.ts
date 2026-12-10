@@ -45,4 +45,23 @@ describe('World Simulation & MAGI Consensus', () => {
     expect(world.activeEventName).toBe('MUTAGEN WAVE');
     expect(world.mutationRate).toBeGreaterThan(0.1);
   });
+
+  it('supports deterministic time-travel snapshot restore and tracks phylogeny clades', () => {
+    const world = new World(1337);
+    expect(world.snapshots.length).toBe(1);
+    expect(world.phylogeny.size).toBeGreaterThanOrEqual(5);
+
+    for (let i = 0; i < 60; i++) world.step();
+    expect(world.snapshots.length).toBeGreaterThanOrEqual(2);
+    const snapTick = world.snapshots[1].tick;
+    const snapPop = world.snapshots[1].aliveCount;
+
+    for (let i = 0; i < 20; i++) world.step();
+    expect(world.tick).toBe(80);
+
+    const restored = world.restoreSnapshot(1);
+    expect(restored).toBe(true);
+    expect(world.tick).toBe(snapTick);
+    expect(world.aliveCount).toBe(snapPop);
+  });
 });

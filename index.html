@@ -90,13 +90,20 @@
           <div class="viewport-overlay-tl">
             <span id="mode-indicator" class="mode-pill">SELECT MODE · DRAG PAN · SCROLL ZOOM</span>
           </div>
+          <div class="timeline-bar">
+            <span class="timeline-label">TIME-TRAVEL</span>
+            <button id="btn-rewind" class="btn btn-xs" title="Jump back 1 snapshot">⏮ -50T</button>
+            <input id="timeline-slider" type="range" min="0" max="0" value="0" />
+            <span id="timeline-info" class="timeline-info">T0 (1 SNAP)</span>
+          </div>
         </main>
 
-        <!-- RIGHT RAIL: CPU INSPECTOR & CODE INJECTOR -->
+        <!-- RIGHT RAIL: CPU INSPECTOR, CODE INJECTOR & PHYLOGENY -->
         <aside class="panel right-panel">
           <div class="tab-bar">
-            <button id="tab-inspector" class="tab active">CPU INSPECTOR</button>
-            <button id="tab-injector" class="tab">CODE INJECTOR</button>
+            <button id="tab-inspector" class="tab active">CPU</button>
+            <button id="tab-injector" class="tab">INJECT</button>
+            <button id="tab-phylo" class="tab">PHYLO</button>
           </div>
 
           <!-- TAB 1: LIVE CPU INSPECTOR -->
@@ -165,6 +172,21 @@
             </div>
             <div class="isa-cheat">
               <strong>ISA QUICKREF:</strong> <code>SENSE_FOOD Ra,Rb</code> · <code>SENSE_NEAR Ra,Rb</code> · <code>SENSE_KIN Ra,Rb</code> · <code>TURN Ra</code> · <code>MOVE n</code> · <code>EAT</code> · <code>ATTACK</code> · <code>FORK</code> · <code>SPLICE Ra</code> · <code>PHOTOSYNTH</code> · <code>SHARE</code> · <code>EMIT_PHER n</code> · <code>EMIT_TOX n</code> · <code>CMP_GTI R0,150</code> · <code>JZ/JNZ/JMP lbl</code>
+            </div>
+          </div>
+
+          <!-- TAB 3: PHYLOGENETIC SPECIES TREE -->
+          <div id="pane-phylo" class="tab-pane">
+            <div class="phylo-head">
+              <span class="muted">LIVE SPECIATION TREE · CLICK LIVING NODE TO LOCK</span>
+              <span id="phylo-count" class="badge">0 CLADES</span>
+            </div>
+            <div class="phylo-wrap">
+              <canvas id="phylo-canvas" width="308" height="460"></canvas>
+            </div>
+            <div class="phylo-legend">
+              <span><i class="dot dot-green"></i>Living Clade (size = pop)</span>
+              <span><i class="dot" style="background:rgba(110,128,152,0.5)"></i>Extinct Fossil</span>
             </div>
           </div>
         </aside>

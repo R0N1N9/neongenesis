@@ -1,0 +1,50 @@
+; FOSSIL #5 | PARASITE | 0xC5C2E5E4 | GEN 155 | FITNESS 1338
+; [CASPER-3] 39/48 active ops — indiscriminate predator · horizontal gene-splicer · solar autotroph · pheromone signaling. Sessile. Opportunistic mitosis.
+TURN R0
+EAT
+ATTACK
+EAT
+ATTACK
+FORK
+FORK
+JMP 0
+ADD R7, R14
+JZ 10
+ADDI R0, 3
+JNZ 6
+NOP
+NOP
+TURN R9
+MOV R0, R0
+LOAD R13, 26
+EAT
+RAND R0, 0
+NOP
+NOP
+ADD R13, R0
+JZ 45
+FORK
+NOP
+SENSE_FOOD R13, R0
+EAT
+NOP
+EAT
+MUL R8, R0
+JZ 3
+NOP
+SUB R0, R4
+ADDI R10, -5
+YIELD
+CMP_LT R0, R0
+MOV R10, R13
+SPLICE R0
+PHOTOSYNTH
+NOP
+TURN R4
+JNZ -16
+SENSE_FOOD R0, R0
+NOP
+EMIT_PHER -14
+RAND R4, 24
+JMP -2
+SENSE_FOOD R0, R0

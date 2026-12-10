@@ -2,14 +2,17 @@ import { NeonSynth } from '../audio/synth';
 import { InterventionType, MagiDecision, MagiSystem } from '../magi/engine';
 import { WorldRenderer } from '../render/webgl';
 import { WORLD_H, WORLD_W, World } from '../sim/world';
+import { EVOLVED_FOSSILS } from '../vm/fossils';
 import { assemble, disassembleGenome } from '../vm/isa';
 import { SPECIES_PRESETS } from '../vm/presets';
+import { PhylogenyView } from './phylo';
 
 export class HudController {
   private world: World;
   private renderer: WorldRenderer;
   private magi: MagiSystem;
   private synth: NeonSynth;
+  private phyloView: PhylogenyView;
 
   public paused = false;
   public speed = 1;
@@ -33,6 +36,9 @@ export class HudController {
   private elSpeciesList = document.getElementById('species-list')!;
   private elSparkline = document.getElementById('sparkline-canvas') as HTMLCanvasElement;
   private elModeIndicator = document.getElementById('mode-indicator')!;
+  private elTimelineSlider = document.getElementById('timeline-slider') as HTMLInputElement;
+  private elTimelineInfo = document.getElementById('timeline-info')!;
+  private elPhyloCount = document.getElementById('phylo-count')!;
 
   private elInspEmpty = document.getElementById('inspector-empty')!;
   private elInspBody = document.getElementById('inspector-body')!;
@@ -63,6 +69,9 @@ export class HudController {
     this.renderer = renderer;
     this.magi = magi;
     this.synth = synth;
+
+    const phyloCanvas = document.getElementById('phylo-canvas') as HTMLCanvasElement;
+    this.phyloView = new PhylogenyView(phyloCanvas, (sampleId) => this.selectOrganism(sampleId, true));
 
     const badge = document.getElementById('renderer-badge');
     if (badge) badge.textContent = renderer.isWebGL() ? 'WEBGL2' : 'CANVAS2D';
@@ -115,20 +124,43 @@ export class HudController {
       this.elMagiLog.textContent = 'UNIVERSE RE-INITIALIZED · NEW PRIMORDIAL SEED DEPLOYED';
     });
 
-    // Tabs
+    // Time-Travel Scrubber
+    document.getElementById('btn-rewind')!.addEventListener('click', () => {
+      const targetIdx = Math.max(0, this.world.snapshots.length - 2);
+      if (this.world.restoreSnapshot(targetIdx)) {
+        this.elMagiLog.textContent = `[TIME-TRAVEL] Restored biosphere to T${this.world.tick} — new timeline branched.`;
+        this.renderer.render(this.world);
+      }
+    });
+
+    this.elTimelineSlider.addEventListener('change', () => {
+      const idx = Number(this.elTimelineSlider.value);
+      if (this.world.restoreSnapshot(idx)) {
+        this.elMagiLog.textContent = `[TIME-TRAVEL] Jumped to snapshot #${idx + 1} (T${this.world.tick}) — timeline branched.`;
+        this.renderer.render(this.world);
+      }
+    });
+
+    // Tabs (CPU / INJECT / PHYLO)
     const tabInsp = document.getElementById('tab-inspector')!;
     const tabInj = document.getElementById('tab-injector')!;
+    const tabPhylo = document.getElementById('tab-phylo')!;
     const paneInsp = document.getElementById('pane-inspector')!;
     const paneInj = document.getElementById('pane-injector')!;
+    const panePhylo = document.getElementById('pane-phylo')!;
 
-    const activateTab = (which: 'inspector' | 'injector') => {
+    const activateTab = (which: 'inspector' | 'injector' | 'phylo') => {
       tabInsp.classList.toggle('active', which === 'inspector');
       paneInsp.classList.toggle('active', which === 'inspector');
       tabInj.classList.toggle('active', which === 'injector');
       paneInj.classList.toggle('active', which === 'injector');
+      tabPhylo.classList.toggle('active', which === 'phylo');
+      panePhylo.classList.toggle('active', which === 'phylo');
+      if (which === 'phylo') this.phyloView.render(this.world);
     };
     tabInsp.addEventListener('click', () => activateTab('inspector'));
     tabInj.addEventListener('click', () => activateTab('injector'));
+    tabPhylo.addEventListener('click', () => activateTab('phylo'));
 
     document.getElementById('btn-lock-top')!.addEventListener('click', () => {
       if (this.world.topSpecies.length > 0) {
@@ -227,15 +259,32 @@ export class HudController {
   }
 
   private initInjector(): void {
+    const allTemplates = [...SPECIES_PRESETS, ...EVOLVED_FOSSILS];
+
+    const grpBase = document.createElement('optgroup');
+    grpBase.label = 'PRIMORDIAL PRESETS';
     for (const p of SPECIES_PRESETS) {
       const opt = document.createElement('option');
       opt.value = p.id;
       opt.textContent = `${p.name} [${p.tag}]`;
-      this.elPresetSelect.appendChild(opt);
+      grpBase.appendChild(opt);
+    }
+    this.elPresetSelect.appendChild(grpBase);
+
+    if (EVOLVED_FOSSILS.length > 0) {
+      const grpFossils = document.createElement('optgroup');
+      grpFossils.label = 'EVOLVED ARENA FOSSILS';
+      for (const f of EVOLVED_FOSSILS) {
+        const opt = document.createElement('option');
+        opt.value = f.id;
+        opt.textContent = f.name;
+        grpFossils.appendChild(opt);
+      }
+      this.elPresetSelect.appendChild(grpFossils);
     }
 
     const loadPreset = (id: string) => {
-      const found = SPECIES_PRESETS.find((p) => p.id === id) ?? SPECIES_PRESETS[0];
+      const found = allTemplates.find((p) => p.id === id) ?? SPECIES_PRESETS[0];
       this.elAsmEditor.value = found.source;
       this.validateEditor();
     };
@@ -357,6 +406,24 @@ export class HudController {
     this.drawSparkline();
     this.updateSpeciesList();
     this.updateInspector();
+
+    // Time-travel slider sync
+    const snapCount = w.snapshots.length;
+    if (snapCount > 0) {
+      this.elTimelineSlider.max = String(snapCount - 1);
+      if (document.activeElement !== this.elTimelineSlider) {
+        this.elTimelineSlider.value = String(snapCount - 1);
+      }
+      const firstT = w.snapshots[0].tick;
+      const lastT = w.snapshots[snapCount - 1].tick;
+      this.elTimelineInfo.textContent = `T${firstT}..T${lastT} (${snapCount} SNAPS)`;
+    }
+
+    // Phylogeny tree sync
+    this.elPhyloCount.textContent = `${w.phylogeny.size} CLADES`;
+    if (document.getElementById('pane-phylo')?.classList.contains('active')) {
+      this.phyloView.render(w);
+    }
   }
 
   private drawSparkline(): void {
